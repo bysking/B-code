@@ -13,11 +13,16 @@ import { basePath } from './utils/paths.js';
  *   3. $B_CODE_HOME/skills             用户级·随数据根迁移（对齐 B_CODE_HOME 哲学）
  *   4. ~/.claude/skills                兼容既有 claude 生态的兜底
  *
- * 技能两种形态（技能名 = 文件名 / 目录名，同一目录内平铺文件优先于同名目录）：
+ * 技能形态（技能名 = 文件名 / 目录名，同一目录内平铺文件优先于同名目录）：
  *   - 平铺文件 {name}.md                 frontmatter 需显式 user-invocable: true
  *   - 技能目录 {name}/SKILL.md|skill.md  对齐 Claude 生态：目录名即技能名，描述与
  *                                       正文读目录下的 SKILL.md（或 skill.md），
  *                                       默认可调用（写 user-invocable: false 关闭）
+ *   - 子技能  {parent}/skills/{child}/SKILL.md|skill.md
+ *                                       对齐 Claude 插件/技能生态的命名空间：注册名
+ *                                       `parent:child`，用 `/parent:child 参数` 调用。
+ *                                       只下钻一层（防符号链接自指递归）；父目录没有
+ *                                       自己的 SKILL.md 也照扫（插件根目录常无入口文件）。
  *
  * 技能文件 = frontmatter（name/description/user-invocable）+ 正文（可含 $ARGUMENTS 占位）。
  */
@@ -27,6 +32,9 @@ export const SKILLS_DIR_ENV = 'B_CODE_SKILLS_DIR';
 
 /** 目录形态技能的描述文件（按此顺序探测） */
 const SKILL_DOC_FILES = ['SKILL.md', 'skill.md'];
+
+/** 子技能容器目录：{parent}/skills/{child}/SKILL.md → 注册名 parent:child */
+const SUB_SKILLS_DIR = 'skills';
 
 /** 技能入口：平铺的 {name}.md 本体，或技能目录里的 SKILL.md */
 interface SkillEntry {
@@ -56,8 +64,9 @@ function isSafeSkillName(name: string): boolean {
   return name !== '' && !name.startsWith('.') && !name.includes('/') && !name.includes('\\');
 }
 
-/** 扫描单个技能根目录：平铺 *.md + 含 SKILL.md 的子目录（返回值不含同名冲突中的落败方） */
-function scanSkillDir(dir: string): SkillEntry[] {
+/** 扫描单个技能根目录：平铺 *.md + 含 SKILL.md 的子目录 + 子目录下 skills/ 里的子技能
+ *  （返回值不含同名冲突中的落败方）。depth 只用于限制子技能下钻一层，防符号链接自指递归。 */
+function scanSkillDir(dir: string, depth = 0): SkillEntry[] {
   let names: string[];
   try {
     names = readdirSync(dir);
@@ -80,21 +89,43 @@ function scanSkillDir(dir: string): SkillEntry[] {
     } else if (st.isDirectory()) {
       const doc = SKILL_DOC_FILES.map((f) => join(full, f)).find((p) => existsSync(p));
       if (doc) nested.set(name, { name, file: doc, directoryForm: true });
+      // 子技能：{name}/skills/{child} → 注册名 name:child。父目录是否本身是技能不影响扫描
+      // （插件形态的根目录可能没有 SKILL.md）；depth 限制只下钻一层。
+      if (depth === 0) {
+        for (const child of scanSkillDir(join(full, SUB_SKILLS_DIR), 1)) {
+          const namespaced = `${name}:${child.name}`;
+          nested.set(namespaced, { ...child, name: namespaced });
+        }
+      }
     }
   }
   return [...flat.values(), ...[...nested.values()].filter((e) => !flat.has(e.name))];
 }
 
-/** 在单个技能根目录里定位指定名称的技能入口（平铺优先，其次目录形态） */
-function findSkillEntry(dir: string, name: string): SkillEntry | null {
+/** 单层查找技能入口：平铺 {name}.md 优先，其次 {name}/SKILL.md（displayName 为注册名） */
+function lookupSkillEntry(dir: string, name: string, displayName: string): SkillEntry | null {
   if (!isSafeSkillName(name)) return null;
   const file = join(dir, `${name}.md`);
-  if (existsSync(file)) return { name, file, directoryForm: false };
+  if (existsSync(file)) return { name: displayName, file, directoryForm: false };
   for (const doc of SKILL_DOC_FILES) {
     const p = join(dir, name, doc);
-    if (existsSync(p)) return { name, file: p, directoryForm: true };
+    if (existsSync(p)) return { name: displayName, file: p, directoryForm: true };
   }
   return null;
+}
+
+/**
+ * 在单个技能根目录里定位指定名称的技能入口（平铺优先，其次目录形态）。
+ * 名称含 `:` 视为命名空间引用 parent:child，到 {parent}/skills/ 下查找。
+ */
+function findSkillEntry(dir: string, name: string): SkillEntry | null {
+  const sep = name.indexOf(':');
+  if (sep === -1) return lookupSkillEntry(dir, name, name);
+  const parent = name.slice(0, sep);
+  const child = name.slice(sep + 1);
+  // 两段都要过白名单：挡掉 ":child" / "parent:" / "parent:../x" 这类输入
+  if (!isSafeSkillName(parent) || !isSafeSkillName(child)) return null;
+  return lookupSkillEntry(join(dir, parent, SUB_SKILLS_DIR), child, name);
 }
 
 /** 列出搜索链上发现的全部技能（同名技能前者生效） */

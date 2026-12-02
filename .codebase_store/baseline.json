@@ -107,9 +107,9 @@
       "mtimeMs": 1793881344249.0237
     },
     "package.json": {
-      "sha": "282b441de485be38978426110c08e545e52c4914136a5b07324f8fc91b8adf9a",
+      "sha": "bc4a7056f7dcced0843bb6d4b20e5d0bdec2406eebab587de9abd5961e53a276",
       "size": 2423,
-      "mtimeMs": 1795052177987.3618
+      "mtimeMs": 1795690486563.0247
     },
     "scripts/check-version.js": {
       "sha": "cfa89f6aaf59158679eeed6763b52e9e33c985fbcdb2ccd34c448312bf0806bd",
@@ -407,9 +407,9 @@
       "mtimeMs": 1795690036511.5984
     },
     "src/skills.ts": {
-      "sha": "6cbd6da7b0f62e21e61987cb3073583d33f64247b57c3ea835d58777c0876d78",
-      "size": 9168,
-      "mtimeMs": 1795690036522.1067
+      "sha": "e38f5a36390e30d17972630f2c9ab7da37d995c4cc3d47de098656c42abe6914",
+      "size": 11083,
+      "mtimeMs": 1796186507939.1619
     },
     "src/subagent.ts": {
       "sha": "334b4d07338a78b5e38daee82d7816a6852d89e43a3f3c0299c53f66faf63f18",
@@ -782,9 +782,9 @@
       "mtimeMs": 1793862829897.7795
     },
     "test/skills.test.ts": {
-      "sha": "245a7773c24c22b7620c7074298781b6a0f4bfac1bc5cc93e4b2b90b24dcbc5b",
-      "size": 12934,
-      "mtimeMs": 1793862829890.2234
+      "sha": "c9602f4db13be04f38ba74a0680512a799b6b6169e1d881ac3d96b31854e74d5",
+      "size": 16898,
+      "mtimeMs": 1796186630330.8647
     },
     "test/subagent.test.ts": {
       "sha": "2282b3949c0b86d2d3e04d0a5f9eaafb66d9c8d6102282e447bdb9078012b5ae",
@@ -946,7 +946,7 @@
     "src/checkpoint.ts": "8e0af31adafc8e060a7a41fbdde447b68c7839d6bf0452f4fe035c1bf3fb44ab",
     "src/plan.ts": "94747446464824f81d3399691f85c1638cfdaf2c378a7fd974d1cc68ec029af2",
     "src/prompt-queue.ts": "00c123485d8754f93f33457721d42a88f92855ffdff396e4d59b0d41bce509d7",
-    "src/skills.ts": "1fb20f92d8666789927461d5457cb852d0179d6efa89e95e45bfbf916b5735ac",
+    "src/skills.ts": "90b7931d043a5111aee32957db14e9182d9e1a1928d6fb6fb3d2fca07d86365e",
     "src/memory.ts": "849cd76c2dc53373395900a804e7d14519bb35b9f46d25b7bb67cf72417e44f6",
     "src/hooks.ts": "f4011db3a76acab2d8e25d6d2cebc521dcd9b2f411e57a5105a7af2b99986196",
     "src/todo.ts": "169b2bc5a413c7e319df977f628e5e3d426f40f35f5ba1a055ac9c2a59df65ad",
@@ -1031,7 +1031,7 @@
     "test/backend.test.ts": "992bf37204d16c7f6971318c4de9fbe9241712b428cba7821ff1fd32b7dd490d",
     "test/permissions.test.ts": "31b30a9e798328c6be3f97a3cc1cc82bbf2d7a53d68a3fd1dd8cabe511726cff",
     "test/tools.test.ts": "6702881139583db7b869cbd8a96b1c062a882fff20918e23c6e6b1e5f3e2c47f",
-    "test/skills.test.ts": "8a4fa6452d33c54746bf7f284151593b187c042cf9b0db41413c2073833db6e6",
+    "test/skills.test.ts": "b4336203b83ef616b890abe039360be970e726918166eace78ff98e3250e2acc",
     "test/context.test.ts": "bf00b10fa808346675bc8e6f1901e5991bc95a11071dc4b59a0ba66011ec6ddf",
     "test/config.test.ts": "5dab7fa4d17db31fb1da7519e30831674498519ab13b3ed87da363dbc4058aff",
     "test/hooks.test.ts": "5a374edaf7cb36f1d81915e8e7c04d6f73b9a2bd31f96054ca21b234f1725810",
@@ -1279,5 +1279,5 @@
     "tsconfig.json": "indexed",
     "test/memory-global.test.ts": "indexed"
   },
-  "updatedAt": "2026-11-26T10:52:42.472Z"
+  "updatedAt": "2026-12-02T04:45:01.545Z"
 }

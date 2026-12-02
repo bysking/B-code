@@ -223,10 +223,90 @@ test('同名冲突：同目录内平铺文件优先于目录；跨目录高优�
   assert.equal(resolveSkill('/proj-wins', proj), 'PROJECT NESTED', '项目级目录形态覆盖用户级');
 });
 
+// ── 子技能：{parent}/skills/{child} → 注册名 parent:child（Claude 生态）──
+
+test('子技能：目录形态 {parent}/skills/{child}/SKILL.md 以 parent:child 被发现和调用', async () => {
+  const parentDir = join(proj, '.claude', 'skills', 'plugin-x');
+  await mkdir(join(parentDir, 'skills', 'child-a'), { recursive: true });
+  await writeFile(
+    join(parentDir, 'SKILL.md'),
+    '---\nname: plugin-x\ndescription: 父技能\n---\nPARENT BODY\n',
+  );
+  await writeFile(
+    join(parentDir, 'skills', 'child-a', 'SKILL.md'),
+    '---\nname: child-a\ndescription: 子技能描述\n---\nCHILD: $ARGUMENTS\n',
+  );
+
+  const skills = discoverSkills(proj);
+  const parent = skills.find((s) => s.name === 'plugin-x');
+  assert.ok(parent, '父技能照常被发现');
+  const child = skills.find((s) => s.name === 'plugin-x:child-a');
+  assert.ok(child, '子技能以 parent:child 命名被发现');
+  assert.ok(child?.description.includes('子技能描述'), '描述取自子技能自己的 SKILL.md');
+  assert.equal(child?.userInvocable, true, '目录形态子技能默认可调用');
+  assert.equal(resolveSkill('/plugin-x:child-a v1', proj), 'CHILD: v1', '命名空间调用可解析');
+  assert.equal(resolveSkill('/plugin-x', proj), 'PARENT BODY', '父技能调用不受影响');
+});
+
+test('子技能：平铺 {parent}/skills/{child}.md 也可用，显式 user-invocable 规则同平铺文件', async () => {
+  const parentDir = join(proj, '.claude', 'skills', 'plugin-y');
+  await mkdir(join(parentDir, 'skills'), { recursive: true });
+  await writeFile(
+    join(parentDir, 'skills', 'child-flat.md'),
+    '---\nname: child-flat\ndescription: flat child\nuser-invocable: true\n---\nFLAT CHILD\n',
+  );
+  await writeFile(
+    join(parentDir, 'skills', 'hidden-child.md'),
+    '---\nname: hidden-child\ndescription: hidden\n---\nHIDDEN\n',
+  );
+  const skills = discoverSkills(proj);
+  assert.equal(skills.find((s) => s.name === 'plugin-y:child-flat')?.userInvocable, true);
+  assert.equal(skills.find((s) => s.name === 'plugin-y:hidden-child')?.userInvocable, false);
+  assert.equal(resolveSkill('/plugin-y:child-flat', proj), 'FLAT CHILD');
+});
+
+test('子技能：父目录没有 SKILL.md 也扫描其 skills/（兼容插件形态）', async () => {
+  const parentDir = join(proj, '.claude', 'skills', 'plugin-bare');
+  await mkdir(join(parentDir, 'skills', 'child-bare'), { recursive: true });
+  await writeFile(
+    join(parentDir, 'skills', 'child-bare', 'SKILL.md'),
+    '---\nname: child-bare\ndescription: bare child\n---\nBARE CHILD\n',
+  );
+  const skills = discoverSkills(proj);
+  assert.ok(!skills.some((s) => s.name === 'plugin-bare'), '无入口文件的父目录本身不算技能');
+  assert.ok(
+    skills.some((s) => s.name === 'plugin-bare:child-bare'),
+    '子技能仍被发现',
+  );
+  assert.equal(resolveSkill('/plugin-bare:child-bare', proj), 'BARE CHILD');
+});
+
+test('子技能：只下钻一层（child 自己的 skills/ 不再展开）', async () => {
+  const parentDir = join(proj, '.claude', 'skills', 'plugin-deep');
+  await mkdir(join(parentDir, 'skills', 'child-deep', 'skills', 'grand'), { recursive: true });
+  await writeFile(
+    join(parentDir, 'skills', 'child-deep', 'SKILL.md'),
+    '---\nname: child-deep\ndescription: deep\n---\nDEEP\n',
+  );
+  await writeFile(
+    join(parentDir, 'skills', 'child-deep', 'skills', 'grand', 'SKILL.md'),
+    '---\nname: grand\ndescription: grand\n---\nGRAND\n',
+  );
+  const skills = discoverSkills(proj);
+  assert.ok(
+    skills.some((s) => s.name === 'plugin-deep:child-deep'),
+    '一层子技能被发现',
+  );
+  assert.ok(!skills.some((s) => s.name.includes('grand')), '不展开第二层');
+});
+
 test('resolveSkill：路径穿越与隐藏名不命中技能', async () => {
   assert.equal(resolveSkill('/..', proj), null);
   assert.equal(resolveSkill('/a/b', proj), null);
   assert.equal(resolveSkill('/.hidden', proj), null);
+  assert.equal(resolveSkill('/plugin-x:../evil', proj), null, '命名空间段同样挡穿越');
+  assert.equal(resolveSkill('/:child-a', proj), null, '空父名不命中');
+  assert.equal(resolveSkill('/plugin-x:', proj), null, '空子名不命中');
 });
 
 // ── 参数透传：$1 $2 位置参数 / 缺占位符自动追加 ─────────────────
