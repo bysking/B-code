@@ -33,7 +33,7 @@ import { classifyInput, PromptQueue } from './prompt-queue.js';
 import { oneLine } from './utils/format.js';
 import { mountTtyApp } from './ui/render.js';
 import { BUILTIN_SLASH_ITEMS } from './ui/slash.js';
-import { newSessionId, recentTurns, renderRecentTurns } from './session.js';
+import { newSessionId, recentTurns, renderRecentTurns, setCurrentSessionId } from './session.js';
 import { collectTurns, defaultExportPath, renderMarkdown, renderForTerminal } from './session-export.js';
 import type { SpinnerLike } from './ui.js';
 import type { Mode } from './permissions.js';
@@ -318,6 +318,7 @@ async function runTtyCli(args: CliArgs, sessionId: string): Promise<void> {
     mode: initialMode(args),
     allowlistStore: createSettingsAllowlistStore(), // "记住不再问"跨会话生效（写 settings.json）
     hooks: loadHooks(loadSettings()), // 生命周期钩子（settings.json hooks）
+    headers: loadSettings().headers, // 自定义请求头（settings.json headers）
     onTodos: (todos) => ctrl.setTodos(todos), // 模型自管待办 → 底部清单视图
     print: (t) => ctrl.streamText(t),
     askUser: async (question) => {
@@ -965,6 +966,7 @@ async function runJsonOnce(args: CliArgs, sessionId: string): Promise<void> {
   const agent = new Agent({
     mode: initialMode(args),
     hooks: loadHooks(loadSettings()), // 生命周期钩子
+    headers: loadSettings().headers, // 自定义请求头（settings.json headers）
     print: () => {}, // 丢弃流式文本（结果从 history 取，避免中间态混入）
     askUser: async () => false, // headless：无法确认 → fail-closed
     events: (ev) => {
@@ -1016,6 +1018,9 @@ export async function runCli(argv: string[] = process.argv.slice(2)): Promise<vo
   /** 同时判断是否是普通 REPL：也就是没有一次性指令、目标或循环参数时，才进入交互式多轮模式。 */
   const replMode = !instruction && !goal && !(loop > 0);
   const sessionId = newSessionId(); // 本次会话 id（退出时打印恢复命令用）
+  // 登记为当前会话：settings.json 的 headers 里 ${sessionId} 占位符据此求值
+  // （退出时打印恢复命令用的是同一个 id，两者必须一致才对得上）
+  setCurrentSessionId(sessionId);
 
   // --output-format json：headless 结构化输出（供 CI/脚本消费），不进入 TTY/REPL 分流。
   // 仅对一次性指令模式生效；无指令时忽略该标志。
@@ -1304,6 +1309,7 @@ export async function runCli(argv: string[] = process.argv.slice(2)): Promise<vo
     mode: initialMode({ plan, yolo, auto, defaultMode }),
     allowlistStore: createSettingsAllowlistStore(), // 非 TTY 路径同样持久化白名单
     hooks: loadHooks(loadSettings()), // 生命周期钩子
+    headers: loadSettings().headers, // 自定义请求头（settings.json headers）
     askUser: (question) =>
       new Promise<boolean>((resolve) => {
         process.stdout.write(`  ${question} `);

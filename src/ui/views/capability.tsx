@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useKeyboard } from '@opentui/react';
 import type { CapabilityItem, CapabilityKind } from '../controller.js';
-import { COLORS, attrs } from '../primitives/theme.js';
+import { CHECK_SYMBOL, COLORS, attrs } from '../primitives/theme.js';
 import { scrollWindow } from '../scroll-budget.js';
 
 /**
@@ -106,7 +106,9 @@ export function CapabilityPanel({
           return (
             <text key={it.name} fg={isActive ? COLORS.accent : undefined} wrapMode="none">
               {isActive ? '❯ ' : '  '}
-              <span fg={it.enabled ? COLORS.success : COLORS.muted}>{it.enabled ? '☑' : '☐'}</span>{' '}
+              <span fg={it.enabled ? COLORS.success : COLORS.muted}>
+                {it.enabled ? CHECK_SYMBOL.on : CHECK_SYMBOL.off}
+              </span>{' '}
               <span attributes={it.enabled ? 0 : attrs('strikethrough')}>{it.name}</span>
               {it.detail ? <span fg={COLORS.muted}> {it.detail}</span> : null}
               {it.notice ? <span fg={COLORS.warning}> {it.notice}</span> : null}

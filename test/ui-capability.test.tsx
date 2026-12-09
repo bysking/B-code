@@ -68,8 +68,10 @@ test('面板渲染：逐项展示启用状态与描述', async () => {
   assert.ok(out.includes('🔧 技能'), '标题');
   assert.ok(out.includes('1 启用 / 2'), '启用计数');
   assert.ok(out.includes('commit'), '第一项');
-  assert.ok(out.includes('☑'), '启用勾选框');
-  assert.ok(out.includes('☐'), '禁用空框');
+  // 勾选框用 ASCII（☑/☐ 在 Windows 上是双宽字形，紧跟空格会把右半边切掉，
+  // 见 theme.ts:TODO_SYMBOL 的注释）
+  assert.ok(out.includes('[x]'), '启用勾选框');
+  assert.ok(out.includes('[ ]'), '禁用空框');
   assert.ok(out.includes('red-line-check'), '第二项');
   assert.ok(out.includes('空格 启停'), '键位提示');
   await frame.cleanup();

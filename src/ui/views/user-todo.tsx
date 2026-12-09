@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useKeyboard } from '@opentui/react';
-import { COLORS, attrs } from '../primitives/theme.js';
+import { CHECK_SYMBOL, COLORS, attrs } from '../primitives/theme.js';
 import {
   addUserTodo,
   clearDoneUserTodos,
@@ -116,7 +116,9 @@ export function UserTodoEditor({
           return (
             <text key={t.id} fg={active ? COLORS.accent : undefined} wrapMode="none">
               {active ? '❯ ' : '  '}
-              <span fg={t.done ? COLORS.success : COLORS.muted}>{t.done ? '☑' : '☐'}</span>{' '}
+              <span fg={t.done ? COLORS.success : COLORS.muted}>
+                {t.done ? CHECK_SYMBOL.on : CHECK_SYMBOL.off}
+              </span>{' '}
               <span attributes={t.done ? attrs('strikethrough', 'dim') : 0}>{t.content}</span>
             </text>
           );

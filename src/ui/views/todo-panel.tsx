@@ -28,7 +28,7 @@ export function TodoPanel({ todos }: { todos: TodoItem[] }) {
     <box flexDirection="column" flexShrink={0}>
       {visible.map((t, i) => (
         <text key={i} fg={tone(TODO_TONE[t.status] ?? 'muted')} wrapMode="none">
-          {TODO_SYMBOL[t.status] ?? '☐'} {t.content}
+          {TODO_SYMBOL[t.status] ?? TODO_SYMBOL.pending} {t.content}
         </text>
       ))}
       {hidden > 0 ? (

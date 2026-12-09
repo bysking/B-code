@@ -100,11 +100,40 @@ export const TOOL_SYMBOL = {
   done: '✓',
 } as const;
 
-/** 待办状态 → 符号与颜色 */
+/**
+ * 待办状态 → 符号。
+ *
+ * ## 为什么用 ASCII 而不是 ☐ / ◐ / ☑
+ *
+ * 这三个字形在 Windows 上会被终端按**两列**绘制，而 OpenTUI 量出来只有一列
+ * （实测 `editMeasureText` 对 ☐/☑/◐ 都返回 1）：
+ *
+ * - `☐`(U+2610) / `☑`(U+2611) 东亚宽度是 Narrow，但 Windows 的中日字体回退
+ *   （MS Gothic / 宋体）把它们排成**全角**；
+ * - `◐`(U+25D0) 本身就是 East Asian Ambiguous，CJK 环境按全角处理。
+ *
+ * 宽度对不上就会出现「左边图标只剩半边」：字形实际占第 1~2 列，而我们写在第 2
+ * 列的字符（这里是紧跟的空格）落进了这个宽字形的尾格，把右半边覆盖掉了。
+ * 这正是 Windows 上 todo 列表左边图标显示不全的成因。
+ *
+ * ASCII 只有一列宽，量出来和画出来永远一致，也与 `todo.ts:renderTodos` 的
+ * `[ ] [~] [x]` 是同一套写法。
+ */
 export const TODO_SYMBOL = {
-  pending: '☐',
-  in_progress: '◐',
-  completed: '☑',
+  pending: '[ ]',
+  in_progress: '[~]',
+  completed: '[x]',
+} as const;
+
+/**
+ * 通用勾选框（能力面板、我的待办）。
+ *
+ * 理由同 `TODO_SYMBOL`：`☐`/`☑` 在 Windows 上是双宽字形，紧跟的空格会把
+ * 右半边盖掉。固定 3 列，勾选前后也不会左右跳动。
+ */
+export const CHECK_SYMBOL = {
+  on: '[x]',
+  off: '[ ]',
 } as const;
 
 export const TODO_TONE = {

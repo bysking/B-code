@@ -4,6 +4,10 @@
   "apiKey": "your-key-here",
   "baseUrl//优先级最高": "http://localhost:4321/v1",
   "model": "gpt-4o-mini",
+  "headers//": "附加到每个模型请求的自定义 HTTP 头。值支持占位符：${sessionId} ${model} ${cwd} ${env.NAME}。authorization / x-api-key / content-type 等受保护的头会被忽略。",
+  "headers": {
+    "X-Session-Id": "${sessionId}"
+  },
   "env": {
     "NO_PROXY": "127.0.0.1,localhost",
     "B_CODE_LOG_LEVEL//": "info | debug | warn | error 日志级别",

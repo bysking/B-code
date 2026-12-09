@@ -11,6 +11,8 @@ import { CheckpointStore, withCheckpoints } from './checkpoint.js';
 import { runSubAgent, SUBAGENT_INTERRUPTED } from './subagent.js';
 import { oneLine } from './utils/format.js';
 import { FileStore } from './file-store.js';
+import { loadSettings, resolveHeaders, type CustomHeaders } from './config.js';
+import { currentSessionId } from './session.js';
 import {
   loadMcpServers,
   reconnectMcpServer,
@@ -256,6 +258,14 @@ export interface AgentOptions {
   hooks?: HooksConfig;
   /** 技能/MCP 启停状态的落盘文件（测试注入临时路径；缺省 settings.json） */
   disabledFile?: string;
+  /**
+   * 附加到每个模型请求的自定义 HTTP 头（通常是 settings.json 的 `headers`）。
+   *
+   * 值里的占位符（`${sessionId}` / `${model}` / `${cwd}` / `${env.NAME}`）
+   * 在**每次请求时**求值 —— 模型名可被 /model 中途改掉，会话 id 虽稳定但
+   * 求值开销可以忽略，统一按"调用时求值"处理最不容易出错。
+   */
+  headers?: CustomHeaders;
 }
 
 export class Agent {
@@ -294,9 +304,20 @@ export class Agent {
   private disabled: DisabledState = { skills: [], mcpServers: [] };
   /** 禁用状态落盘位置（可注入便于测试隔离；缺省 settings.json） */
   private readonly disabledFile?: string;
+  /** 自定义请求头（原样保存配置值；占位符在每次调用前求值） */
+  private readonly customHeaders?: CustomHeaders;
 
   constructor(opts: AgentOptions = {}) {
-    this.call = opts.callModel ?? callModel;
+    /**
+     * 唯一的模型调用出口：**在这里**附加自定义请求头，而不是在每个调用点各贴一次。
+     *
+     * 踩过的坑：主循环、上下文压缩、MCP sampling、子 Agent 共有 4 处调用，
+     * 逐处补很容易漏（压缩摘要那条就漏了——它同属一个会话，缺了缓存亲和键
+     * 会静默地少命中缓存，严格些的网关还会直接 400）。
+     * 包在出口上，新增调用点天然继承。
+     */
+    const baseCall = opts.callModel ?? callModel;
+    this.call = (input) => baseCall({ ...input, ...this.modelHeaders() });
     this.print = opts.print ?? ((text) => process.stdout.write(text));
     this.spinner = opts.spinner ?? new Spinner();
     this.askUser = opts.askUser ?? (async () => false);
@@ -306,6 +327,7 @@ export class Agent {
     this.allowlistStore = opts.allowlistStore;
     this.hooks = opts.hooks ?? {};
     this.disabledFile = opts.disabledFile;
+    this.customHeaders = opts.headers;
 
     // 载入持久化白名单（settings.json permissions.allow）→ 上次"记住不再问"的授权本次生效
     if (this.allowlistStore) loadAllowlist(this.allowlistStore, this.allowlist);
@@ -609,6 +631,23 @@ export class Agent {
   /** 累积 token 用量 + 调用次数（/cost 展示） */
   usageTotals(): { input_tokens: number; output_tokens: number; calls: number } {
     return { ...this.totalUsage, calls: this.modelCallCount };
+  }
+
+  /**
+   * 求值后的自定义请求头（空配置返回空对象，便于 spread 时无分支）。
+   *
+   * 单独成方法而不是构造时算一次：`${model}` 会被 `/model` 中途改掉，
+   * 构造时固化就会一直发旧模型名 —— 而这类头往往正是给网关做路由/缓存键用的，
+   * 值过期会静默地把请求打到错误的缓存分区。
+   */
+  private modelHeaders(): { headers?: Record<string, string> } {
+    if (!this.customHeaders) return {};
+    const headers = resolveHeaders(this.customHeaders, {
+      sessionId: currentSessionId(),
+      model: this.model,
+      cwd: process.cwd(),
+    });
+    return Object.keys(headers).length > 0 ? { headers } : {};
   }
 
   /** 当前待办清单（只读快照；UI / /todos 展示） */

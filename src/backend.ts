@@ -63,6 +63,13 @@ export interface ModelInput {
   signal?: AbortSignal;
   /** 可恢复错误即将重试时的通知（UI 展示"Ns 后重试"；不传则静默重试） */
   onRetry?: (info: { attempt: number; delayMs: number; error: unknown }) => void;
+  /**
+   * 附加到本次请求的自定义 HTTP 头（来自 settings.json 的 `headers`）。
+   *
+   * 键值需**已求值**（占位符在 Agent 侧按会话求值，见 config.resolveHeaders），
+   * 且受保护的头（authorization / content-type 等）已被滤掉。
+   */
+  headers?: Record<string, string>;
 }
 
 export interface ModelOutput {
@@ -450,6 +457,9 @@ export class OpenAIBackend implements ModelBackend {
             headers: {
               'Content-Type': 'application/json',
               Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
+              // 自定义头放在默认头之后：受保护的头已在 resolveHeaders 过滤，
+              // 但让自定义头覆盖同名的非关键头（如 user-agent）符合直觉
+              ...tracked.headers,
             },
             body: JSON.stringify({
               model: tracked.model,
@@ -532,7 +542,15 @@ export class AnthropicBackend implements ModelBackend {
               : {}),
           },
           // 硬中断：用户取消时透传 AbortSignal，SDK 中止在飞请求与流式读取
-          input.signal ? { signal: input.signal } : undefined,
+          {
+            ...(input.signal ? { signal: input.signal } : {}),
+            // 自定义头走 RequestOptions.headers：SDK 把它排在 defaultHeaders
+            // 之后、bodyHeaders 之前，既不会被 authHeaders 顶掉，也不会污染
+            // 客户端单例（client 是构造时创建、全进程复用的）
+            ...(input.headers && Object.keys(input.headers).length > 0
+              ? { headers: input.headers }
+              : {}),
+          },
         );
         if (input.onText) {
           stream.on('text', (text) => {

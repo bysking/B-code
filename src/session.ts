@@ -25,6 +25,30 @@ export function newSessionId(): string {
   return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}-${rand}`;
 }
 
+/**
+ * 当前进程的会话 id（供 settings.json 的 `headers` 占位符 `${sessionId}` 使用）。
+ *
+ * 惰性生成：没走 CLI（测试/嵌入）时也能拿到一个稳定的 id —— 自定义请求头需要
+ * 的是"同一个进程内恒定"，而不是"一定是 CLI 分配的那个"。CLI 启动后用
+ * `setCurrentSessionId()` 覆盖成真正要落盘的那一个。
+ *
+ * `B_CODE_SESSION_ID` 环境变量优先：允许调用方（CI、外层编排器）指定会话标识，
+ * 让多个进程共享同一个缓存亲和键。
+ */
+let current: string | null = null;
+
+export function currentSessionId(): string {
+  const fromEnv = process.env.B_CODE_SESSION_ID;
+  if (fromEnv) return fromEnv;
+  if (!current) current = newSessionId();
+  return current;
+}
+
+/** 显式指定当前会话 id（CLI 在分配 sessionId 后调用） */
+export function setCurrentSessionId(id: string): void {
+  current = id;
+}
+
 function sessionsDir(): string {
   return join(basePath(), 'sessions');
 }

@@ -583,8 +583,43 @@ server 会据此自行降级，而不是发一个永远没人处理的请求然�
 | `baseUrl`  | 对应 provider 的端点（支持 OpenAI 兼容端点）            |
 | `model`    | 覆盖默认模型名（等价`B_CODE_MODEL`）                    |
 | `env`      | `{ KEY: value }` 注入环境变量                           |
+| `headers`  | `{ Name: value }` 附加到每个模型请求的自定义 HTTP 头（见下节） |
 | `permissions` | `{ "allow": ["…"] }` 持久化白名单（授权"记住不再问"后自动写入） |
 | `hooks`    | 生命周期钩子（见「生命周期钩子」章节）                  |
+
+#### 自定义请求头（`headers`）
+
+有些模型供应商需要在请求头里带额外信息才能命中服务端的提示词缓存（例如按会话
+亲和的路由键）。`headers` 里的每个键值都会附加到**两个后端**（Anthropic / OpenAI
+兼容）的每次模型请求上。
+
+值支持占位符，**每次请求时**求值：
+
+| 占位符 | 含义 |
+| --- | --- |
+| `${sessionId}` | 本次会话 id（`B_CODE_SESSION_ID` 可外部指定） |
+| `${model}` | 当前模型名（`/model` 切换后立刻生效） |
+| `${cwd}` | 工作目录 |
+| `${env.NAME}` | 任意环境变量 |
+
+```json
+{
+  "headers": {
+    "X-Session-Id": "${sessionId}",
+    "X-Tenant": "${env.BCODE_TENANT}"
+  }
+}
+```
+
+注意事项：
+
+- **受保护的头会被忽略**：`authorization` / `x-api-key` / `content-type` /
+  `content-length` / `host` / `connection` / `transfer-encoding`。关键点在于
+  Anthropic SDK 把请求级 headers 排在认证头**之后**（能直接顶掉 `x-api-key`），
+  所以必须在配置层拦住，而不是指望后端自觉。
+- 未知占位符**原样保留**（会真的发出去 `${typo}`），便于发现拼写错误——不会静默
+  变成空串导致"头配好了但值是空"。
+- 以 `//` 开头的键视为注释，不发送。
 
 ### 环境变量
 
@@ -594,6 +629,7 @@ server 会据此自行降级，而不是发一个永远没人处理的请求然�
 | `B_CODE_HOME`                            | 数据根目录（必须绝对路径；缺省`~/.b-code`）   |
 | `B_CODE_CONFIG`                          | 配置文件路径覆盖                              |
 | `B_CODE_MODEL`                           | 模型名覆盖                                    |
+| `B_CODE_SESSION_ID`                      | 指定会话 id（`${sessionId}` 占位符据此取值） |
 | `B_CODE_MAX_TOKENS`                      | 单次输出上限 token（缺省 4096）               |
 | `B_CODE_THINKING`                        | 正整数时开启 extended thinking（预算 token）  |
 | `B_CODE_HTTP_TIMEOUT`                    | OpenAI 兼容后端流式空闲超时 ms（缺省 120000） |
