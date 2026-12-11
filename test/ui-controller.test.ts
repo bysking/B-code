@@ -171,6 +171,7 @@ test('clearAll 重置对话与输出，busy 归零', () => {
   assert.equal(c.turns.length, 0);
   assert.equal(c.output.length, 0);
   assert.equal(c.busy, null);
+  assert.equal(c.compacting, false, 'clearAll 同时清掉压缩提示态');
 });
 
 test('busy 状态：start 启动计时与复位，thinking/tokens 字段随生命周期', () => {
@@ -192,6 +193,16 @@ test('busy 状态：start 启动计时与复位，thinking/tokens 字段随生�
   assert.equal(c.busySince, null, 'stop 复位计时');
   assert.equal(c.busyThinking, false);
   assert.equal(c.busyInputTokens, 0);
+});
+
+test('setCompacting：开始/结束切换标志，结束时回填重估 token', () => {
+  const c = new AppController();
+  c.setBusy('thinking…');
+  c.setCompacting(true);
+  assert.equal(c.compacting, true, '压缩开始置位');
+  c.setCompacting(false, 4321);
+  assert.equal(c.compacting, false, '压缩结束复位');
+  assert.equal(c.busyInputTokens, 4321, '压缩后重估的 input token 回填 busy 行');
 });
 
 test('setBusy 同文案幂等：重复 start 不刷新计时基准', async () => {

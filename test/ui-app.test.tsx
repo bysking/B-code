@@ -673,3 +673,51 @@ test('空态：有历史后横幅让位（不再占用空间）', async () => {
   assert.ok(out.includes('你好'), '对话内容可见');
   await frame.cleanup();
 });
+
+// ── thinking/busy 行固定在底部（不进滚动区）────────────────────────
+//
+// 放在滚动区里会跟着会话一起滚走：长回复滚动时用户就看不到「还在跑」。
+// 断言方式：转很多内容把历史撑到滚动，busy 行仍必须在**画面最后几行**里
+// （底栏区域），而不是被推到视口之外。
+test('busy 行固定在底部底栏，长历史滚动后仍可见', async () => {
+  const ctrl = new AppController();
+  const frame = await renderApp(ctrl);
+  // 塞满历史，让 <scrollbox> 内部高度远超 30 行视口
+  for (let i = 0; i < 40; i++) {
+    ctrl.pushUser(`消息 ${i}`);
+    ctrl.streamText(`回复 ${i}\n` + '填充内容 '.repeat(8));
+    ctrl.finishStream();
+  }
+  ctrl.setBusy('thinking…');
+  ctrl.setBusyThinking(true);
+  await wait(60);
+  await frame.flush();
+
+  const lines = frameText(frame).split('\n').map((l) => l.trimEnd());
+  const idx = lines.findIndex((l) => l.includes('✽ thinking…'));
+  assert.notEqual(idx, -1, `busy 行必须可见（底部固定），实际画面：\n${frameText(frame)}`);
+  // 视口 30 行：底栏（busy + 输入框 + 模式栏）应落在最后 ~6 行内
+  assert.ok(idx >= lines.length - 6, `busy 行应贴近底部（实际第 ${idx}/${lines.length} 行）`);
+  ctrl.setBusy(null);
+  await frame.cleanup();
+});
+
+test('上下文压缩时底栏显示「正在压缩历史…」提示', async () => {
+  const ctrl = new AppController();
+  const frame = await renderApp(ctrl);
+  ctrl.setBusy('thinking…');
+  ctrl.setCompacting(true);
+  await wait(40);
+  await frame.flush();
+  assert.ok(frameText(frame).includes('正在压缩历史'), '压缩静默期必须有显式提示');
+
+  // 压缩结束 → 提示消失
+  ctrl.setCompacting(false, 1234);
+  await wait(40);
+  await frame.flush();
+  const out = frameText(frame);
+  assert.ok(!out.includes('正在压缩历史'), '压缩结束后提示消失');
+  assert.ok(out.includes('1.2k tokens'), '压缩后回填的重估 token 数展示出来');
+  ctrl.setBusy(null);
+  await frame.cleanup();
+});

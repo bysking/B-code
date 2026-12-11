@@ -112,7 +112,7 @@ TTY 下使用 [OpenTUI](https://github.com/anomalyco/opentui) 渲染：思考过
 - `↑` / `↓`：输入历史导航（输入框为空时；翻进历史后可连续 ↑↓，草稿仍在时留给光标移动）。
   忙碌期输入进队列后，**有排队项时 `↑` 先把排队文案逐条撤回到输入框**（连按继续往前撤），撤空了才回到历史导航
 - `Ctrl+V` / `Cmd+V`：粘贴图片（存为 `[image #N]`）；纯文本粘贴由括号粘贴模式自动处理
-- **拖选 + `Ctrl+Shift+C`**：复制选中的文本（跨 SSH 也有效，走 OSC52）。拖选期间终端把鼠标交给应用，所以要复制请用这个键，别用右键菜单——右键会弹终端自己的菜单并吞掉左键抬起的信号，0.9.3 之前那会让选中彻底失灵
+- **拖选 + `Cmd+C`（macOS）/ `Ctrl+Shift+C`**：复制选中的文本。拖选期间终端把鼠标交给应用，所以要复制请用这两个键之一，别用右键菜单——右键会弹终端自己的菜单并吞掉左键抬起的信号，0.9.3 之前那会让选中彻底失灵。写入走「系统剪贴板命令 + OSC52」双通道，本地和 SSH 都能落到你的剪贴板
 - `Ctrl+C`：第一次提示、2 秒内再按一次退出
 
 非 TTY（管道 / CI / 脚本）下自动退化为 readline 交互，语义保持一致；权限确认只消费 `y/n` 行。
@@ -126,8 +126,9 @@ TTY 下使用 [OpenTUI](https://github.com/anomalyco/opentui) 渲染：思考过
 >   - `/export [路径]` 导出完整会话为 markdown
 >   - `bcode --resume` 重新进入会话
 >
-> 拖选用 `Ctrl+Shift+C` 复制（不是 Cmd+C：macOS 上它是终端自己的快捷键，
-> 传不到应用；只有 Kitty / WezTerm 这类实现 Kitty 协议的终端才能收到）。
+> 拖选用 `Cmd+C`（macOS）或 `Ctrl+Shift+C` 复制。`Cmd+C` 依赖终端把 super 键
+> 报给应用（Kitty / WezTerm / iTerm2 开启 Kitty 协议等）；没实现该协议的终端
+> （如 macOS Terminal.app）会自己吃掉 `Cmd+C`，此时用 `Ctrl+Shift+C`。
 
 ## 安装与分发
 

@@ -360,6 +360,9 @@ async function runTtyCli(args: CliArgs, sessionId: string): Promise<void> {
         case 'busy_tokens':
           ctrl.setBusyTokens(ev.input_tokens);
           break;
+        case 'compacting':
+          ctrl.setCompacting(ev.active, ev.input_tokens);
+          break;
         case 'usage':
           // 真实用量：回填 busy 行 input token + 落 turn 元信息（耗时从 busy 开始算）
           ctrl.setBusyTokens(ev.usage.input_tokens);

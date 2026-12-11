@@ -17,6 +17,7 @@ import { CapabilityPanel } from './views/capability.js';
 import { UserTodoEditor } from './views/user-todo.js';
 import { AskInput } from './views/ask-input.js';
 import { buildSubmitLine, clampIndex, filterSlash } from './slash.js';
+import { isCopyShortcut, performSelectionCopy, type SelectionRenderer } from './selection-copy.js';
 import { COLORS, attrs } from './primitives/theme.js';
 
 /**
@@ -155,40 +156,31 @@ export function App({
    */
   useKeyboard((e) => {
     /**
-     * Ctrl+Shift+C：复制鼠标选中的文本。
+     * 复制选中的文本：`Cmd+C`（macOS，Kitty 协议下以 super 位上报）或
+     * `Ctrl+Shift+C`（跨平台惯例）。
      *
-     * ## 为什么需要自己实现
+     * 键位判定与双通道写剪贴板都在 `selection-copy.ts`：系统命令
+     * （pbcopy/xclip/clip）+ OSC52 各试一次，任一成功即算成功——本地命中
+     * 系统命令，SSH 命中 OSC52。
      *
-     * OpenTUI 开启鼠标追踪（1000h/1002h/1003h）后，终端把"按下-拖动-释放"
-     * 整套手势交给应用，**不再执行原生文本选中**——用户按住左键拖选，
-     * 屏幕上没有任何高亮，Ctrl+C 也复制不到东西。
-     *
-     * OpenTUI 自己实现了选中（`renderer.getSelection()`）与 OSC52 写剪贴板
-     * （`copyToClipboardOSC52`，跨 SSH 也有效），但复制动作原本只绑在它内置的
-     * console overlay 里。这里把它接到主 UI：选中 → Ctrl+Shift+C → 进系统剪贴板。
-     *
-     * 快捷键：**Ctrl+Shift+C**。
-     *
-     * 为什么不是 mac 惯例的 Cmd+C：macOS 上 Cmd+C 是**系统/终端级快捷键**
-     * （Terminal.app、VS Code 终端都自己先吃掉），根本传不到运行在里面的程序。
-     * 只有实现了 Kitty 键盘协议的终端（Kitty / WezTerm）才能把 super 修饰键
-     * 报给应用。所以 Cmd+C 也监听（支持的终端自然生效），但主推 Ctrl+Shift+C
-     * ——它在 raw mode 下能可靠传到应用，也是终端里复制的事实标准
-     * （GNOME Terminal / VS Code / iTerm2 默认都是这个）。
+     * 没有选中时**不吞掉按键**：Cmd+C 在没选中时该走终端自己的语义，
+     * 我们只在真有选中时才接管（并且立刻 return，避免落到下面的 Ctrl+C 分支）。
      */
-    // Cmd+C（macOS）与 Ctrl+Shift+C（Linux/Windows 惯例）都触发复制
-    if ((e.meta || (e.ctrl && e.shift)) && e.name === 'c') {
-      const sel = renderer.getSelection?.();
-      const text = sel?.getSelectedText?.() ?? '';
-      if (text) {
-        const ok = renderer.copyToClipboardOSC52?.(text);
-        ctrl.pushOutput(ok ? `(已复制 ${text.length} 个字符到剪贴板)` : '(复制失败：当前终端不支持 OSC52)');
-        // 复制后清掉选中态：否则下一次拖动会接着上次的锚点继续扩选，
-        // 表现为"再拖就选不中新的地方"
-        renderer.clearSelection?.();
-      } else {
-        ctrl.pushOutput('(没有选中文本——按住左键拖动选中后按 Ctrl+Shift+C 复制)');
+    if (isCopyShortcut(e)) {
+      const outcome = performSelectionCopy(renderer as SelectionRenderer);
+      if (!outcome.text) {
+        // Ctrl+Shift+C 没有选中：给一句提示（这是本 UI 的主推键，别让用户以为坏了）；
+        // Cmd+C 在 macOS 上本就会先被终端拦一道，能走到这里说明已交给我们，同样提示无妨
+        if (e.ctrl && e.shift) {
+          ctrl.pushOutput('(没有选中文本——按住左键拖动选中后按 Cmd+C 或 Ctrl+Shift+C 复制)');
+        }
+        return;
       }
+      ctrl.pushOutput(
+        outcome.ok
+          ? `(已复制 ${outcome.text.length} 个字符到剪贴板)`
+          : '(复制失败：系统剪贴板与 OSC52 均不可用)',
+      );
       return;
     }
 
@@ -535,16 +527,6 @@ export function App({
       >
         <box flexDirection="column">
           <Transcript turns={ctrl.turns} output={ctrl.output} initialOutput={initialOutput} cols={termCols} />
-          {ctrl.busy && ctrl.busySince !== null ? (
-            <box marginTop={1}>
-              <BusyLine
-                text={ctrl.busy}
-                since={ctrl.busySince}
-                thinking={ctrl.busyThinking}
-                inputTokens={ctrl.busyInputTokens}
-              />
-            </box>
-          ) : null}
         </box>
       </scrollbox>
 
@@ -611,6 +593,24 @@ export function App({
           （实测 22 行终端下完全看不到，用户以为 Ctrl+C 没反应）。 */}
       <box flexDirection="column" flexShrink={0}>
         {quitArmed ? <text fg={COLORS.warning}>(再按一次 Ctrl+C 退出)</text> : null}
+        {/*
+          忙碌状态行（✽ thinking… / 工具执行中）：**固定在底部**，不进滚动区。
+          放在滚动区里会跟着会话一起滚走——长回复滚动时用户就看不到「还在跑」了。
+        */}
+        {ctrl.busy && ctrl.busySince !== null ? (
+          <BusyLine
+            text={ctrl.busy}
+            since={ctrl.busySince}
+            thinking={ctrl.busyThinking}
+            inputTokens={ctrl.busyInputTokens}
+          />
+        ) : null}
+        {/* 上下文压缩进行中：压缩要等摘要模型返回，这段静默期必须给个显式提示 */}
+        {ctrl.compacting ? (
+          <text fg={COLORS.warning} attributes={attrs('italic')}>
+            ⚠ 上下文接近上限，正在压缩历史…
+          </text>
+        ) : null}
         {ctrl.queuedPrompts.length > 0 ? (
           <text fg={COLORS.muted} attributes={attrs('dim')}>
             {' '}

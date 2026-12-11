@@ -76,6 +76,11 @@ export type AgentEvent =
   | { type: 'busy_think' }
   /** busy 行 input token 回填：调用前为估算值，结束后真实值覆盖 */
   | { type: 'busy_tokens'; input_tokens: number }
+  /**
+   * 上下文压缩开始/结束（摘要调用可能耗时十余秒，静默期必须给 UI 一个显式提示）。
+   * `active=false` 时同时携带压缩后的估算 input token（UI 据此刷新 token 数）。
+   */
+  | { type: 'compacting'; active: boolean; input_tokens?: number }
   /** 模型调用完成的真实 token 用量（落 turn 元信息） */
   | { type: 'usage'; usage: { input_tokens: number; output_tokens: number } }
   /**
@@ -542,7 +547,12 @@ export class Agent {
   /** 立即压缩上下文（/compact）：把旧消息摘要替换，保留最近若干条；返回是否发生压缩 */
   async compactNow(): Promise<boolean> {
     const before = this.messages.length;
-    this.messages = await this.compactIfNeeded();
+    this.events?.({ type: 'compacting', active: true });
+    try {
+      this.messages = await this.compactIfNeeded();
+    } finally {
+      this.events?.({ type: 'compacting', active: false });
+    }
     return this.messages.length < before;
   }
 
@@ -792,8 +802,14 @@ export class Agent {
       // 以 token 而非条数为触发——1M 窗口下条数无意义（一次大 read 就几十万 token）。
       // 条数触发保留在 maybeCompact 内部作 force=false 兜底。
       if (inputTokens > contextTokenBudget()) {
-        this.messages = await this.compactIfNeeded();
-        inputTokens = estimateInputTokens(system, tools, this.messages); // 压缩后重估
+        // 压缩要等摘要模型返回，静默期给 UI 一个显式提示（见 compactIfNeeded 的配对收尾）
+        this.events?.({ type: 'compacting', active: true });
+        try {
+          this.messages = await this.compactIfNeeded();
+        } finally {
+          inputTokens = estimateInputTokens(system, tools, this.messages); // 压缩后重估
+          this.events?.({ type: 'compacting', active: false, input_tokens: inputTokens });
+        }
       }
 
       // 模型思考期：转起来并贯穿整个调用（含流式输出阶段），调用结束才停——

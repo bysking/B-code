@@ -87,7 +87,11 @@ function TurnView({ turn }: { turn: Turn }) {
   );
 }
 
-/** 底部状态行：耗时 / token / thinking 相位（每秒自刷新） */
+/**
+ * 底部状态行：耗时 / token / thinking 相位（每秒自刷新）。
+ *
+ * 由 App 挂在**滚动区外的固定底栏**里，不随会话历史滚走。
+ */
 export function BusyLine({
   text,
   since,

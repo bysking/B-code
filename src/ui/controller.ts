@@ -222,6 +222,13 @@ export class AppController {
   busyThinking = false;
   /** busy 期间累计展示的 input token（调用前估算 → 结束后真实值覆盖） */
   busyInputTokens = 0;
+  /**
+   * 上下文压缩进行中（摘要模型调用期间为 true）。
+   *
+   * 压缩本身不产出流式输出，静默期可能十几秒——没有这个标志，用户看到的就是
+   * 「卡住不动」。App 据此在底栏显示「正在压缩历史…」。
+   */
+  compacting = false;
   /** 待回答的系统权限确认（No/Yes 等）；null = 无（字段与方法 ask() 区分命名） */
   askState: AskState | null = null;
   /** 多步向导：非空时 Wizard 渲染（模型驱动的选择交互唯一形态） */
@@ -359,6 +366,7 @@ export class AppController {
     this.busySince = null;
     this.busyThinking = false;
     this.busyInputTokens = 0;
+    this.compacting = false;
     this.task = null;
     this.todos = [];
     this.subagents = []; // 子 Agent 日志属上一轮会话的视图态，一并清掉
@@ -545,6 +553,16 @@ export class AppController {
     if (this.busyInputTokens === inputTokens) return;
     this.busyInputTokens = inputTokens;
     this.bump();
+  }
+
+  /** 上下文压缩状态：开始/结束（结束时若带 input_tokens 则同步刷新 busy 行的 token 数） */
+  setCompacting(active: boolean, inputTokens?: number) {
+    const changed = this.compacting !== active;
+    this.compacting = active;
+    if (active === false && inputTokens !== undefined && inputTokens !== this.busyInputTokens) {
+      this.busyInputTokens = inputTokens;
+    }
+    if (changed || inputTokens !== undefined) this.bump();
   }
 
   /** 模型调用完成：真实用量落当前 assistant turn（busy 清空后仍可见） */

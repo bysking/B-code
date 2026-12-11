@@ -735,6 +735,28 @@ test('模型调用事件序列：busy_think → busy_tokens(估算) → usage �
   assert.equal(realBusy.input_tokens, 999, '真实值覆盖估算回填 busy');
 });
 
+test('上下文压缩事件：compactNow 前后成对发 compacting(active=true/false)', async () => {
+  const { fn } = makeScriptedBackend([-1], filePath);
+  const events: import('../src/agent.js').AgentEvent[] = [];
+  const agent = new Agent({
+    callModel: fn,
+    print: () => {},
+    spinner: { start: () => {}, stop: () => {} },
+    events: (ev) => events.push(ev),
+  });
+  // 堆厚历史，让 force 压缩真有旧消息可摘要（否则保留窗口吞掉一切、原样返回）
+  for (let i = 0; i < 6; i++) await agent.chat(`round ${i}`);
+  events.length = 0;
+  await agent.compactNow();
+
+  const compacting = events.filter((e) => e.type === 'compacting') as Array<{
+    active: boolean;
+  }>;
+  assert.equal(compacting.length, 2, '开始/结束各一条（UI 据此显示/收起提示）');
+  assert.equal(compacting[0]!.active, true, '先发 active=true（进入压缩）');
+  assert.equal(compacting[1]!.active, false, '再发 active=false（压缩结束，即使失败也要收尾）');
+});
+
 // ── 工具调用重试（幂等工具才重试；写/shell 绝不重试）────────────────
 
 /** 注册一个可控失败次数的假工具，捕获 handler 被调用次数 */
